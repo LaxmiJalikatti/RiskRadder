@@ -44,6 +44,16 @@ header.scrolled{border-color:var(--line)}
 .hero{padding:64px 0 40px;background:radial-gradient(900px 500px at 85% 10%,rgba(45,212,167,.12),transparent 60%),radial-gradient(700px 400px at 0% 0%,rgba(14,159,120,.12),transparent 60%)}
 .hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
 .pill{display:inline-flex;gap:8px;align-items:center;padding:7px 14px;border:1px solid rgba(45,212,167,.35);border-radius:99px;color:var(--mint);font-size:13px;font-weight:600;background:rgba(45,212,167,.07);margin-bottom:20px}
+.vague-tag {
+    display: inline-block;
+    padding: 6px 10px;
+    margin: 4px;
+    border-radius: 6px;
+    background: #24483f;
+    color: #ffffff;
+    border: 1px solid #3b7868;
+    font-size: 13px;
+}
 h1{font-size:clamp(36px,6vw,64px);margin-bottom:18px}
 h1 em{font-style:normal;color:var(--mint)}
 .lead{font-size:clamp(16px,2vw,19px);color:var(--muted);max-width:540px;margin-bottom:28px}
@@ -257,6 +267,11 @@ footer{border-top:1px solid var(--line);padding:30px 0;color:var(--muted);font-s
         </div>
       </div>
       <div class="card" id="breakdown"><h3>Risk breakdown</h3><div id="bars"></div></div>
+        <div class="card" id="vagueSection" hidden>
+          <h3>Possible Vague Clauses</h3>
+          <p>These clauses contain wording that may be unclear or insufficiently specific.</p>
+          <div id="vagueClauses"></div>
+      </div>
       <div class="listhead"><h3>Flagged clauses</h3><button class="btn ghost small" id="btnToggle" type="button">Collapse all</button></div>
       <div id="clauses"></div>
       <div class="actions">
@@ -460,7 +475,27 @@ function render(r){
     return '<div class="bar-row sev-'+bySev[n]+'"><span>'+esc(n)+'</span><div class="bar"><i data-w="'+Math.round(r.category_counts[n]/max*100)+'"></i></div><b>'+r.category_counts[n]+'</b></div>';
   }).join('');
   setTimeout(function(){$$('#bars i').forEach(function(i){i.style.width=i.dataset.w+'%'})},60);
+  
+  // Display possible vague clauses
+  var vagueList = r.vague_clauses || [];
 
+  $('#vagueSection').hidden = vagueList.length === 0;
+
+  $('#vagueClauses').innerHTML = vagueList.map(function(c) {
+  var phrases = c.matches.map(function(m) {
+    return '<span class="vague-tag">' +
+      esc(m.category) + ': ' + esc(m.phrase) +
+      '</span>';
+  }).join(' ');
+
+  return '<div class="card">' +
+    '<p><b>Clause ' + c.id + '</b></p>' +
+    '<div class="quote">"' + esc(c.original) + '"</div>' +
+    '<p><b>Possible vague wording:</b></p>' +
+    '<p>' + phrases + '</p>' +
+    '<p>' + esc(c.reason) + '</p>' +
+    '</div>';
+  }).join('');
   var list=r.flagged.slice().sort(function(a,b){return ORDER[a.severity]-ORDER[b.severity]||a.id-b.id});
   $('#clauses').innerHTML=list.length?list.map(function(c){
     return '<details class="clause sev-'+c.severity+'" data-sev="'+c.severity+'"'+(c.severity==='High'?' open':'')+'>'+

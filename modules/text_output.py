@@ -1,6 +1,8 @@
+
 """
 text_output.py
-Builds the plain-text version of the analysis (for on-screen copy).
+Builds the plain-text version of the analysis report.
+Includes ML-based risk findings and possible vague clauses.
 """
 
 from datetime import datetime
@@ -16,6 +18,7 @@ def build_text_report(result, source_name="Pasted text"):
         add_guidance(result)
 
     counts = result["severity_counts"]
+
     lines = [
         "RISKRADDER - TERMS AND CONDITIONS RISK ANALYSIS",
         "=" * 56,
@@ -28,21 +31,61 @@ def build_text_report(result, source_name="Pasted text"):
         "",
         result["summary"],
     ]
+
     if result["overall_advice"]:
         lines.append(result["overall_advice"])
-    lines.append("")
 
+    # New section: possible vague clauses
+    vague_clauses = result.get("vague_clauses", [])
+
+    lines.extend([
+        "",
+        LINE,
+        "POSSIBLE VAGUE CLAUSES",
+        LINE,
+    ])
+
+    if vague_clauses:
+        lines.append(
+            f"Found {len(vague_clauses)} clause(s) containing potentially vague wording."
+        )
+
+        for clause in vague_clauses:
+            lines.append("")
+            lines.append(f"Clause {clause['id']}: {clause['original']}")
+
+            for match in clause["matches"]:
+                lines.append(
+                    f"  - {match['category']}: {match['phrase']}"
+                )
+
+            lines.append(f"  Explanation: {clause['reason']}")
+
+    else:
+        lines.append("No potentially vague wording was detected.")
+
+    # Existing ML-based flagged clauses
     ordered = sorted(
         result["flagged"],
-        key=lambda item: (SEVERITY_ORDER[item["severity"]], item["id"]),
+        key=lambda item: (
+            SEVERITY_ORDER[item["severity"]],
+            item["id"],
+        ),
     )
+
     for item in ordered:
+        lines.append("")
         lines.append(LINE)
-        lines.append(f"[{item['severity'].upper()}] {item['category']} (clause {item['id']})")
+        lines.append(
+            f"[{item['severity'].upper()}] "
+            f"{item['category']} (clause {item['id']})"
+        )
         lines.append(f"Clause        : {item['original']}")
         lines.append(f"Why it matters: {item['explanation']}")
         lines.append(f"What to do    : {item['recommendation']}")
 
+    lines.append("")
     lines.append(LINE)
     lines.append(result["disclaimer"])
+
     return "\n".join(lines)
