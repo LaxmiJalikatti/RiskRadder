@@ -1,6 +1,11 @@
-﻿"""
+﻿
+"""
 preprocessor.py
 Cleans raw agreement text and splits it into individual clauses.
+
+Numbered and bulleted items are kept together as one clause.
+Ordinary paragraphs are split into individual sentences.
+
 Each clause is returned in two forms:
   original  - for showing to the user
   processed - lowercase, punctuation-free, for the machine-learning model
@@ -17,11 +22,11 @@ for _pkg in ("punkt", "punkt_tab"):
     except LookupError:
         nltk.download(_pkg, quiet=True)
 
-MIN_WORDS = 4  # clauses shorter than this are ignored
+MIN_WORDS = 4
 
-# Matches list markers at the start of a line: "1.", "2)", "1.2.", "(a)", "a.", "-", bullets
 NUMBER_PATTERN = re.compile(
-    r"^\s*(?:\(?\d{1,3}[\.\)]|\d{1,3}(?:\.\d{1,3})+\.?|\(?[A-Za-z][\.\)]|[-\u2022*\u25cf\u25aa\u2013])\s+"
+    r"^\s*(?:\(?\d{1,3}[\.\)]|\d{1,3}(?:\.\d{1,3})+\.?|"
+    r"\(?[A-Za-z][\.\)]|[-\u2022*\u25cf\u25aa\u2013])\s+"
 )
 
 TERMINAL_PUNCTUATION = (".", ";", ":", ",", "?", "!")
@@ -50,48 +55,83 @@ def _looks_like_heading(line):
     )
 
 
-def split_into_blocks(text):
+def _split_blocks_with_type(text):
     """
-    Group lines into blocks. A new block starts at a blank line,
-    a numbered/bulleted line, or after a heading.
+    Return blocks as (text, is_list_item).
+
+    Numbered and bulleted items remain separate blocks.
+    Continuation lines are joined to their list item.
     """
-    blocks, current = [], []
+    blocks = []
+    current = []
+    current_is_list = False
 
     def flush():
+        nonlocal current_is_list
         if current:
-            blocks.append(" ".join(current))
+            blocks.append((" ".join(current), current_is_list))
             current.clear()
+        current_is_list = False
 
     for line in text.split("\n"):
         stripped = line.strip()
+
         if not stripped:
             flush()
             continue
+
         if NUMBER_PATTERN.match(stripped):
             flush()
             stripped = NUMBER_PATTERN.sub("", stripped, count=1).strip()
+            current_is_list = True
+            if stripped:
+                current.append(stripped)
+            continue
+
+        # Keep continuation lines with the current numbered/bulleted item.
+        if current_is_list:
+            current.append(stripped)
+            continue
+
         if _looks_like_heading(stripped):
             flush()
             continue
+
         current.append(stripped)
 
     flush()
     return blocks
 
 
+def split_into_blocks(text):
+    """Return text blocks, keeping the original function interface."""
+    return [block for block, _ in _split_blocks_with_type(text)]
+
+
 def split_into_clauses(text):
-    """Return a list of clause strings from raw text."""
+    """
+    Return individual clauses.
+
+    Numbered/bulleted items stay together, even if they contain
+    multiple sentences. Ordinary paragraphs are sentence-split.
+    """
     clauses = []
-    for block in split_into_blocks(clean_text(text)):
-        for sentence in nltk.sent_tokenize(block):
-            sentence = sentence.strip()
-            if len(sentence.split()) >= MIN_WORDS:
-                clauses.append(sentence)
+
+    for block, is_list_item in _split_blocks_with_type(clean_text(text)):
+        if is_list_item:
+            if len(block.split()) >= MIN_WORDS:
+                clauses.append(block)
+        else:
+            for sentence in nltk.sent_tokenize(block):
+                sentence = sentence.strip()
+                if len(sentence.split()) >= MIN_WORDS:
+                    clauses.append(sentence)
+
     return clauses
 
 
 def preprocess_for_model(clause):
-    """Lowercase and strip punctuation, keeping meaningful words like 'not' and 'without'."""
+    """Lowercase and strip punctuation, keeping meaningful words."""
     clause = clause.lower()
     clause = clause.replace("-", " ")
     clause = re.sub(r"[^a-z0-9\s]", " ", clause)
@@ -101,10 +141,11 @@ def preprocess_for_model(clause):
 
 def preprocess_document(text):
     """
-    Main function used by the rest of the app.
-    Returns a list of dicts: {"id": 1, "original": "...", "processed": "..."}
+    Return a list of dictionaries:
+    {"id": 1, "original": "...", "processed": "..."}
     """
     results = []
+
     for number, clause in enumerate(split_into_clauses(text), start=1):
         results.append(
             {
@@ -113,4 +154,5 @@ def preprocess_document(text):
                 "processed": preprocess_for_model(clause),
             }
         )
+
     return results
