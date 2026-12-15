@@ -154,7 +154,7 @@ def read_image(path):
                 image,
                 lang="eng",
                 config="--oem 1 --psm 6",
-                timeout=20
+                timeout=90
             )
 
     except Exception as error:
